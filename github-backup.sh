@@ -50,6 +50,13 @@ Environment:
 EOF
 }
 
+# Fed to curl via -H @<(...) so the token stays out of the process list.
+auth_header() {
+  local token="${GH_TOKEN_VALUE:-${GITHUB_TOKEN:-}}"
+  [[ -n "$token" ]] && printf 'Authorization: Bearer %s\n' "$token"
+  return 0
+}
+
 need() { command -v "$1" >/dev/null 2>&1 || die "missing dependency: $1"; }
 
 # Prints the JSON body of a GET request. With --paginate, prints one JSON
@@ -68,18 +75,16 @@ api() {
     return
   fi
 
-  local auth=()
-  [[ -n "${GITHUB_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
   local sep="?"; [[ "$path" == *"?"* ]] && sep="&"
 
   if (( ! paginate )); then
-    curl -fsSL ${auth[@]+"${auth[@]}"} -H "Accept: application/vnd.github+json" "$API/$path"
+    curl -fsSL -H @<(auth_header) -H "Accept: application/vnd.github+json" "$API/$path"
     return
   fi
 
   local page=1 body pages=""
   while :; do
-    body=$(curl -fsSL ${auth[@]+"${auth[@]}"} -H "Accept: application/vnd.github+json" \
+    body=$(curl -fsSL -H @<(auth_header) -H "Accept: application/vnd.github+json" \
       "$API/$path${sep}per_page=100&page=$page") || return 1
     local n; n=$(jq 'if type=="array" then length else 0 end' <<<"$body" 2>/dev/null)
     [[ "${n:-0}" == 0 ]] && break
@@ -211,10 +216,7 @@ backup_repo_extras() {
         local dest="$dir/releases/$tag/$name"
         [[ -f "$dest" ]] && continue
         mkdir -p "$(dirname "$dest")"
-        local auth=()
-        if [[ "$MODE" == "auth" ]]; then auth=(-H "Authorization: Bearer $GH_TOKEN_VALUE")
-        elif [[ -n "${GITHUB_TOKEN:-}" ]]; then auth=(-H "Authorization: Bearer $GITHUB_TOKEN"); fi
-        curl -fsSL ${auth[@]+"${auth[@]}"} -H "Accept: application/octet-stream" -o "$dest" "$url" ||
+        curl -fsSL -H @<(auth_header) -H "Accept: application/octet-stream" -o "$dest" "$url" ||
           { fail "asset $full@$tag/$name"; rm -f "$dest"; }
       done < <(jq -r '.[] | .tag_name as $t | .assets[]? | [$t, .name, .url] | @tsv' "$meta/releases.json")
   fi
