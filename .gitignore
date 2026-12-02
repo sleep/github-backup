@@ -1,0 +1,4 @@
+github-backup-*/
+*.log
+.DS_Store
+.env
