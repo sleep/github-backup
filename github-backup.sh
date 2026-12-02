@@ -14,6 +14,8 @@ INCLUDE_RELEASES=1
 INCLUDE_STARRED_CLONES=0
 INCLUDE_FORKS=1
 FAILURES=0
+# Credentials come from gh's helper so the token never appears in argv or .git/config.
+GIT_AUTH=(-c credential.helper=)
 
 if [[ -t 1 ]]; then
   C_B=$'\033[1m'; C_G=$'\033[32m'; C_Y=$'\033[33m'; C_R=$'\033[31m'; C_C=$'\033[36m'; C_0=$'\033[0m'
@@ -109,24 +111,17 @@ save_opt() {
 
 clone_url() {
   local full_name="$1" suffix="${2:-}"
-  if [[ "$MODE" == "auth" ]]; then
-    printf 'https://x-access-token:%s@github.com/%s%s.git' "$GH_TOKEN_VALUE" "$full_name" "$suffix"
-  else
-    printf 'https://github.com/%s%s.git' "$full_name" "$suffix"
-  fi
+  printf 'https://github.com/%s%s.git' "$full_name" "$suffix"
 }
 
 mirror() {
   local url="$1" dest="$2" label="$3"
   if [[ -d "$dest" ]]; then
-    if git -C "$dest" remote update --prune >/dev/null 2>&1; then ok "updated $label"; else fail "update failed: $label"; fi
+    if git "${GIT_AUTH[@]}" -C "$dest" remote update --prune >/dev/null 2>&1; then ok "updated $label"; else fail "update failed: $label"; fi
   else
     mkdir -p "$(dirname "$dest")"
-    if GIT_TERMINAL_PROMPT=0 git clone --mirror --quiet "$url" "$dest" 2>/dev/null; then
+    if GIT_TERMINAL_PROMPT=0 git "${GIT_AUTH[@]}" clone --mirror --quiet "$url" "$dest" 2>/dev/null; then
       ok "cloned $label"
-      if [[ "$MODE" == "auth" ]]; then
-        git -C "$dest" remote set-url origin "${url/x-access-token:*@/}"
-      fi
     else
       return 1
     fi
@@ -317,6 +312,7 @@ main() {
     need gh
     gh auth status >/dev/null 2>&1 || die "gh is not authenticated; run 'gh auth login'"
     GH_TOKEN_VALUE=$(gh auth token) || die "could not read gh token"
+    GIT_AUTH=(-c credential.helper= -c 'credential.helper=!gh auth git-credential')
     USER_LOGIN=$(gh api user --jq .login) || die "could not resolve authenticated user"
   else
     api "users/$USER_LOGIN" >/dev/null || die "user not found or rate limited: $USER_LOGIN"
@@ -324,6 +320,7 @@ main() {
   fi
 
   OUT_DIR="${OUT_DIR:-./github-backup-$USER_LOGIN-$(date +%Y%m%d-%H%M%S)}"
+  umask 077
   mkdir -p "$OUT_DIR"
   info "Backing up ${C_B}$USER_LOGIN${C_0} ($MODE mode) to $OUT_DIR"
 
