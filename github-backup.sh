@@ -263,8 +263,13 @@ backup_account() {
   if [[ "$MODE" == "auth" ]]; then
     save "$a/profile.json" "user"
     save_opt "$a/emails.json" "user/emails" --paginate
-    save "$a/ssh-keys.json" "user/keys" --paginate
-    save "$a/gpg-keys.json" "user/gpg_keys" --paginate
+    # user/keys and user/gpg_keys need read:public_key / read:gpg_key; the public endpoints do not.
+    api --paginate "user/keys" >/dev/null 2>&1 \
+      && save "$a/ssh-keys.json" "user/keys" --paginate \
+      || save "$a/ssh-keys.json" "users/$USER_LOGIN/keys" --paginate
+    api --paginate "user/gpg_keys" >/dev/null 2>&1 \
+      && save "$a/gpg-keys.json" "user/gpg_keys" --paginate \
+      || save "$a/gpg-keys.json" "users/$USER_LOGIN/gpg_keys" --paginate
     save_opt "$a/ssh-signing-keys.json" "user/ssh_signing_keys" --paginate
     save "$a/orgs.json" "user/orgs" --paginate
     save_opt "$a/teams.json" "user/teams" --paginate
