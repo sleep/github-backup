@@ -181,6 +181,8 @@ interactive() {
   local default_out="./github-backup-${USER_LOGIN:-$gh_user}-$(date +%Y%m%d-%H%M%S)"
   read -r -p "Output directory [$default_out]: " OUT_DIR </dev/tty
   OUT_DIR="${OUT_DIR:-$default_out}"
+  # read does not perform tilde expansion
+  [[ "$OUT_DIR" == "~" || "$OUT_DIR" == "~/"* ]] && OUT_DIR="$HOME${OUT_DIR:1}"
 
   ask_yn "Include issues, pull requests and comments? (slow for big accounts)" y || INCLUDE_ISSUES=0
   ask_yn "Download release assets?" y || INCLUDE_RELEASES=0
