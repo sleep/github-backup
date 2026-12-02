@@ -119,14 +119,18 @@ clone_url() {
   printf 'https://github.com/%s%s.git' "$full_name" "$suffix"
 }
 
+sizes() {
+  printf '(%s, total %s)' "$(du -sh "$1" 2>/dev/null | cut -f1)" "$(du -sh "$OUT_DIR" 2>/dev/null | cut -f1)"
+}
+
 mirror() {
   local url="$1" dest="$2" label="$3"
   if [[ -d "$dest" ]]; then
-    if git "${GIT_AUTH[@]}" -C "$dest" remote update --prune >/dev/null 2>&1; then ok "updated $label"; else fail "update failed: $label"; fi
+    if git "${GIT_AUTH[@]}" -C "$dest" remote update --prune >/dev/null 2>&1; then ok "updated $label $(sizes "$dest")"; else fail "update failed: $label"; fi
   else
     mkdir -p "$(dirname "$dest")"
     if GIT_TERMINAL_PROMPT=0 git "${GIT_AUTH[@]}" clone --mirror --quiet "$url" "$dest" 2>/dev/null; then
-      ok "cloned $label"
+      ok "cloned $label $(sizes "$dest")"
     else
       return 1
     fi
@@ -362,7 +366,7 @@ main() {
   if (( FAILURES )); then
     warn "Finished with $FAILURES failure(s). Output: $OUT_DIR"
   else
-    ok "Backup complete: $OUT_DIR"
+    ok "Backup complete: $OUT_DIR ($(du -sh "$OUT_DIR" 2>/dev/null | cut -f1))"
   fi
   if [[ "$MODE" == "auth" ]]; then
     info "Not available via API: Discussions, Projects (v2), Actions logs/artifacts. For a full GitHub-made archive run:"
